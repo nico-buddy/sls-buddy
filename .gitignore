@@ -1,0 +1,13 @@
+node_modules/
+dist/
+coverage/
+.env
+.env.*
+slsb.config.json
+slsb.config.json.tmp-*
+logs/
+*.log
+.workbuddy/
+.workbuddy-ai/
+.codebuddy/
+.DS_Store

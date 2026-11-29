@@ -1,0 +1,28 @@
+{
+  "profiles": {
+    "pro-web": {
+      "endpoint": "https://cn-shanghai.log.aliyuncs.com",
+      "project": "k8s-log-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "accessKeyId": "LTAI...",
+      "accessKeySecretEnv": "SLSB_SECRET",
+      "defaultLogstore": "app-web",
+      "defaultLine": 20
+    },
+    "sit-web": {
+      "endpoint": "https://cn-shanghai.log.aliyuncs.com",
+      "project": "k8s-log-yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+      "accessKeyId": "LTAI...",
+      "accessKeySecretEnv": "SLSB_SECRET",
+      "defaultLogstore": "sit-crm-sugarcrm",
+      "defaultLine": 20
+    }
+  },
+  "output": {
+    "format": "auto",
+    "maxColWidth": 60
+  },
+  "audit": {
+    "enabled": true,
+    "path": "./logs/calls.jsonl"
+  }
+}
