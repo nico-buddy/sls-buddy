@@ -1,72 +1,53 @@
 # slsb
 
-面向人和 AI agent 的只读阿里云 SLS（日志服务）查询 CLI。
+Read-only Aliyun SLS (Log Service) query CLI for humans and AI agents.
 
-`slsb` 把一次日志查询收敛成单条命令，并返回稳定的 JSON 信封，终端里的人和解析 stdout 的 agent 都能得到同样可预测的结果。不需要 MCP server，没有交互式翻页，没有隐藏状态。
+`slsb` turns a log lookup into a single command with a stable JSON envelope, so both
+a person in a terminal and an agent parsing stdout get the same predictable result.
+No MCP server, no interactive paging, no hidden state.
 
 ```
 slsb query "54K292" --profile pro-web --from 2026-10-01
 ```
 
-## 为什么
+## Why
 
-手工查 SLS 是一串容易悄悄出错的事情：哪个 project、哪个 logstore、什么关键词形态、哪个时间窗口。`slsb` 把这些收敛到一条命令，并返回：
+Querying SLS by hand is a stack of things that quietly go wrong: which project, which
+logstore, which keyword shape, which time window. `slsb` collapses that into one
+command and returns:
 
-- 失败时带 **`ok` / `code` / `reason`**，失败也机器可读
-- **有界输出** — 每个字符串字段限长、总 payload 限量，agent 不用为 5 MB 的日志行买单
-- **审计轨迹** — 每次调用一条 JSONL，可选但推荐开启
-- **明确退出码** — `0` 成功，`1` 错误，`2` 用法/配置，`3` SLS 错误，`4` 连接错误
+- **`ok` / `code` / `reason`** on failure, so failures are machine-readable
+- **bounded output** — every string field capped, total payload capped, so an agent
+  does not pay for a 5 MB log row
+- **an audit trail** — one JSONL line per call, optional but recommended
+- **explicit exit codes** — `0` ok, `1` error, `2` usage/config, `3` SLS error, `4` connection
 
-## 作为 Plugin 安装（AI agent 推荐）
-
-CLI `undefined` 随 plugin 包一起分发在插件根目录 `bin/`，插件启用后自动进入 PATH，无需 `npm link`。同时附带 `undefined` skill，让 agent 知道在什么场景用哪个命令。
-
-发布包由 GitHub Actions 构建（tag `v*` 或手动触发 CI），四种格式同时产出：
-
-| 目标 | Manifest 位置 |
-|---|---|
-| WorkBuddy / CodeBuddy | `.codebuddy-plugin/plugin.json` |
-| Claude Code | `.claude-plugin/plugin.json` |
-| Cursor | `.cursor-plugin/plugin.json` |
-| Agent Plugins 开放标准 | 根目录 `plugin.json` |
-
-CI 只上传构建产物 artifact（`buddy-plugin-packages`），不推送市场仓库。想随更新保留自己的场景，请用 buddy-kit 安装：
+## Install
 
 ```bash
-npm install -g github:nico-buddy/buddy-kit
-buddy-kit catalog add gh https://github.com/nico-buddy --scan
-buddy-kit install sls-query@gh
-buddy-kit scenario path sls-query   # 查看可写的场景目录
+npm install -g sls-buddy    # provides the `slsb` binary
 ```
 
-skill 的 `scenarios/` 目录归使用者所有：新建 `xxx.md` 并在 `INDEX.md` 登记触发条件即可，无需改 `SKILL.md`，安装/更新也不会覆盖它。发布包只带空模板，你本地写的场景不会被打包出去。
+Requires Node.js >= 20.12.
 
-## 安装
-
-```bash
-npm install -g sls-buddy    # 提供 `slsb` 命令
-```
-
-需要 Node.js >= 20.12。
-
-开发模式：
+For development:
 
 ```bash
 npm install
 npm run build
-npm link          # 让 `slsb` 全局可用
+npm link          # makes `slsb` available globally
 ```
 
-## 配置
+## Configure
 
-`slsb` 读取找到的第一个配置文件：
+`slsb` reads the first config file it finds:
 
 1. `--config <path>`
 2. `$SLSB_CONFIG`
-3. `./slsb.config.json`（当前目录）
-4. `%APPDATA%\slsb\config.json`（Windows）或 `~/.config/slsb/config.json`
+3. `./slsb.config.json` (current directory)
+4. `%APPDATA%\slsb\config.json` (Windows) or `~/.config/slsb/config.json`
 
-把 `slsb.config.example.json` 复制为 `slsb.config.json`，填入自己的值。
+Copy `slsb.config.example.json` to `slsb.config.json` and fill in your own values.
 
 ```json
 {
@@ -85,36 +66,43 @@ npm link          # 让 `slsb` 全局可用
 }
 ```
 
-### profile 字段
+### Profile fields
 
-| 字段 | 必填 | 说明 |
+| Field | Required | Notes |
 |---|---|---|
-| `endpoint` | 是 | 裸主机或完整 URL；缺少 `https://` 会自动补 |
-| `project` | 是 | SLS project 名称 |
-| `accessKeyId` | 是 | AK id |
-| `accessKeySecretEnv` | 二选一 | 存放密钥的环境变量名——**推荐** |
-| `accessKeySecret` | 二选一 | 内联密钥；不推荐，会明文落盘 |
-| `securityTokenEnv` / `securityToken` | 否 | STS 临时凭据 |
-| `defaultLogstore` | 否 | 有了它可省略 `--logstore` |
-| `defaultLine` | 否 | 1–100，默认 20 |
-| `defaultQuery` | 否 | 默认 `*`（浏览模式） |
+| `endpoint` | yes | Bare host or full URL; `https://` is added if missing |
+| `project` | yes | SLS project name |
+| `accessKeyId` | yes | AK id |
+| `accessKeySecretEnv` | one of these | Name of an env var holding the secret — **preferred** |
+| `accessKeySecret` | one of these | Inline secret; avoid, it ends up in plaintext |
+| `securityTokenEnv` / `securityToken` | no | For STS temporary credentials |
+| `defaultLogstore` | no | Lets you omit `--logstore` |
+| `defaultLine` | no | 1–100, default 20 |
+| `defaultQuery` | no | Defaults to `*` (browse mode) |
 
-### profile 必须显式指定
+### Profiles are always explicit
 
-**没有隐式默认 profile。** `query`、`logstores` 和 `doctor` 都需要 `--profile <name>` 或 `$SLSB_PROFILE`。两者都没给会报 `CONFIG` 错误。
+**There is no implicit default profile.** `query`, `logstores` and `doctor` require
+`--profile <name>` or `$SLSB_PROFILE`. If neither is given you get a `CONFIG` error.
 
-这是刻意为之。把日志查询指向错误环境是代价高昂的错误，而静默默认值正是它发生的方式。配置文件里的 `defaultProfile` 因此被这些命令忽略——**不要依赖它**。
+This is deliberate. Pointing a log query at the wrong environment is the expensive
+mistake, and a silent default is exactly how it happens. `defaultProfile` in the
+config file is ignored by these commands for that reason — **do not rely on it**.
 
 ```bash
 slsb query "GET" --profile sit-web
-SLSB_PROFILE=sit-web slsb query "GET"     # 等价
+SLSB_PROFILE=sit-web slsb query "GET"     # equivalent
 ```
 
-### 每个环境一个 project
+### One project per environment
 
-**环境由 `project` 决定，不是 logstore 名。** `sit-*` logstore 只存在于非生产 project。把 `sit-*` logstore 配到生产 project 会报 `LogStoreNotExist` —— 这是最常见的配置错误。
+**The environment is determined by `project`, not by the logstore name.** A `sit-*`
+logstore only exists inside the non-production project. Pairing a `sit-*` logstore
+with a production project fails with `LogStoreNotExist` — this is the single most
+common misconfiguration.
 
-如果跑多个环境，给每个环境单独配 profile，并把 project 值区分开：
+If you run several environments, give each its own profiles and keep the project
+values apart:
 
 ```json
 {
@@ -131,72 +119,76 @@ SLSB_PROFILE=sit-web slsb query "GET"     # 等价
 }
 ```
 
-用之前先验证 profile：
+Verify a profile before trusting it:
 
 ```bash
-slsb doctor --profile sit-web     # 检查配置、endpoint、project、logstore、连通性
+slsb doctor --profile sit-web     # checks config, endpoint, project, logstore, connectivity
 ```
 
-### 没有专属 profile 的 logstore
+### Logstores without a dedicated profile
 
-任何 profile 都能通过 `--logstore` 指向别的 logstore；`--profile` 仍提供 endpoint 和凭据。
+Any profile can point at a different logstore via `--logstore`; `--profile` still
+supplies the endpoint and credentials.
 
 ```bash
 slsb query "keyword" --profile pro-web --logstore app-monitor-laravel
 ```
 
-## 用法
+## Usage
 
 ```
 slsb <command> [arguments] [options]
 
-命令：
-  query <keyword|->    查询 SLS 日志
-  logstores            列出配置 project 下的 logstore
-  doctor               检查配置、连通性和 logstore 访问权限
-  profile list         列出已配置的 profile（不显示密钥）
-  config path          打印生效的配置文件路径
+Commands:
+  query <keyword|->    Query SLS logs
+  logstores            List logstores in the configured project
+  doctor               Check config, connectivity and logstore access
+  profile list         List configured profiles (no secrets shown)
+  config path          Print the config file path in use
   config remove-profile <name>
 ```
 
-### 查询输入
+### Query input
 
 ```bash
-slsb query "keyword" --profile pro-web     # 字面查询
-slsb query --profile pro-web                # 浏览：用默认查询，通常是 *
-slsb query -f query.txt --profile pro-web   # 从文件读取
+slsb query "keyword" --profile pro-web     # literal query
+slsb query --profile pro-web                # browse: default query, usually *
+slsb query -f query.txt --profile pro-web   # read from file
 echo "keyword" | slsb query - --profile pro-web
 ```
 
-空查询不是错误——表示"用 profile 的默认查询浏览"。空**文件**是错误。
+An empty query is not an error — it means "browse with the profile's default query".
+An empty *file* is an error.
 
-### 选项
+### Options
 
-| 选项 | 说明 |
+| Option | Description |
 |---|---|
-| `-p, --profile <name>` | 使用的 profile（除非设了 `$SLSB_PROFILE`，否则必填） |
-| `-c, --config <path>` | 配置文件 |
-| `-l, --logstore <name>` | 目标 logstore，覆盖 `defaultLogstore` |
-| `-f, --file <path>` | 从文件读取查询 |
-| `--from <time>` | 起始时间：`yyyy-MM-dd`、`yyyy-MM-dd HH:mm:ss` 或 unix 秒 |
-| `--to <time>` | 结束时间，格式同上 |
-| `--line <n>` | 返回行数，1–100（默认取 profile 配置） |
-| `--offset <n>` | 分页偏移 |
-| `--reverse <bool>` | `true` 最新在前（默认），`false` 最早在前 |
-| `--topic <string>` | SLS topic 过滤 |
-| `--format <fmt>` | `auto` \| `table` \| `json`（默认 `auto`：TTY 表格，管道 JSON） |
-| `--no-truncate` | 返回完整字段值，忽略体积上限 |
-| `--audit-log <path>` | 追加一条 JSONL 审计记录 |
-| `-v, --verbose` | 打印堆栈 |
+| `-p, --profile <name>` | Profile to use (required unless `$SLSB_PROFILE`) |
+| `-c, --config <path>` | Config file |
+| `-l, --logstore <name>` | Target logstore, overriding `defaultLogstore` |
+| `-f, --file <path>` | Read the query from a file |
+| `--from <time>` | Start time: `yyyy-MM-dd`, `yyyy-MM-dd HH:mm:ss`, or unix seconds |
+| `--to <time>` | End time, same formats |
+| `--line <n>` | Rows to return, 1–100 (default from profile) |
+| `--offset <n>` | Pagination offset |
+| `--reverse <bool>` | `true` newest first (default), `false` oldest first |
+| `--topic <string>` | SLS topic filter |
+| `--format <fmt>` | `auto` \| `table` \| `json` (default `auto`: table on a TTY, JSON when piped) |
+| `--no-truncate` | Return full field values, ignoring the size caps |
+| `--audit-log <path>` | Append a JSONL audit record |
+| `-v, --verbose` | Print stack traces |
 | `-h, --help`, `-V, --version` | |
 
-只精确到分钟的时间会被拒绝（`yyyy-MM-dd HH:mm` 缺秒）——补 `:00`。只有日期的 `--to` 覆盖整天。
+Time-only-to-the-minute is rejected (`yyyy-MM-dd HH:mm` without seconds) — add `:00`.
+A date-only `--to` covers that whole day.
 
-### 输出
+### Output
 
-`--format auto` 在 stdout 是 TTY 时选 `table`，管道时选 `json`，脚本和 agent 不用显式要求就能拿到 JSON。
+`--format auto` picks `table` when stdout is a TTY and `json` when piped, so scripts
+and agents get JSON without asking.
 
-JSON 成功信封：
+JSON success envelope:
 
 ```json
 {
@@ -214,27 +206,29 @@ JSON 成功信封：
 }
 ```
 
-JSON 错误信封：
+JSON error envelope:
 
 ```json
 { "ok": false, "command": "query", "code": "SLS", "reason": "...", "durationMs": 81 }
 ```
 
-`code` 取值之一：`CONFIG`、`USAGE`、`SLS`、`CONNECTION`、`UNKNOWN`。
+`code` is one of `CONFIG`, `USAGE`, `SLS`, `CONNECTION`, `UNKNOWN`.
 
-### 输出体积限制
+### Output size limits
 
-| 限制 | 值 | 行为 |
+| Limit | Value | Behaviour |
 |---|---|---|
-| 单个字符串字段 | 4000 字符 | 截断并标记 `…(truncated, N chars)` |
-| 总 payload | 512 KB | 停止收集行，`truncated: true` |
-| 嵌套深度 | 6 | 替换为 `[array:N]` / `[object]` |
+| Per string field | 4000 chars | Truncated with a `…(truncated, N chars)` marker |
+| Total payload | 512 KB | Row collection stops; `truncated: true` |
+| Nesting depth | 6 | Replaced with `[array:N]` / `[object]` |
 
-截断信息写在 **stderr** 的 `warning:` 行，刻意不进 stdout，保证 `stdout | jq` 仍可解析。用 `--no-truncate` 关闭限制（注意：单条 SLS 日志行可能有数 MB）。
+Truncation is reported on **stderr** as a `warning:` line, deliberately kept out of
+stdout so `stdout | jq` still parses. Use `--no-truncate` to opt out (careful: a
+single SLS row can hold megabytes).
 
 ### doctor
 
-`doctor` 会逐项运行并报告检查结果，而不只给一个结论：
+`doctor` runs and reports the individual checks rather than just a verdict:
 
 ```
 CHECK             STATUS  DETAIL
@@ -249,45 +243,48 @@ output            ok      format=table, maxColWidth=60
 All checks passed.
 ```
 
-任一检查失败，`doctor` 退出 `1`，打印 `Some checks failed.`，信封带 `"ok": false` 和 `"healthy": false`，审计记录也标 `"ok": false`。
+When any check fails, `doctor` exits `1`, prints `Some checks failed.`, reports
+`"ok": false` and `"healthy": false`, and marks the audit entry `"ok": false`.
 
-### 审计日志
+### Audit log
 
-设置 `audit.path`（或 `--audit-log`）后，每条命令都能追加一行 JSONL：
+Every command can append one JSONL line when `audit.path` (or `--audit-log`) is set:
 
 ```json
 {"ts":"2026-11-04T06:43:59.242Z","profile":"sit-web","logstore":"sit-app-web","command":"doctor","ok":false,"durationMs":91}
 ```
 
-审计失败不会影响命令，只在 stderr 报 warning。
+Audit failures never break a command; they surface as a warning on stderr.
 
-### 环境变量
+### Environment variables
 
-`SLSB_PROFILE`、`SLSB_CONFIG`、`SLSB_ENDPOINT`、`SLSB_PROJECT`、`SLSB_ACCESS_KEY_ID`、
-`SLSB_ACCESS_KEY_SECRET`、`SLSB_SECURITY_TOKEN`、`SLSB_DEFAULT_LOGSTORE`、
-`SLSB_DEFAULT_LINE`、`SLSB_DEFAULT_QUERY`、`SLSB_FORMAT`、`SLSB_MAX_COL_WIDTH`、
+`SLSB_PROFILE`, `SLSB_CONFIG`, `SLSB_ENDPOINT`, `SLSB_PROJECT`, `SLSB_ACCESS_KEY_ID`,
+`SLSB_ACCESS_KEY_SECRET`, `SLSB_SECURITY_TOKEN`, `SLSB_DEFAULT_LOGSTORE`,
+`SLSB_DEFAULT_LINE`, `SLSB_DEFAULT_QUERY`, `SLSB_FORMAT`, `SLSB_MAX_COL_WIDTH`,
 `SLSB_AUDIT_LOG`
 
-`SLS_*` 作为旧别名仍可使用。
+`SLS_*` names are accepted as legacy aliases.
 
-当前目录的 `.env` 会自动加载——方便把 `SLSB_SECRET` 留在 shell 历史之外。
+A `.env` file in the current directory is loaded automatically — useful for keeping
+`SLSB_SECRET` out of your shell history.
 
-## 退出码
+## Exit codes
 
-| 码 | 含义 |
+| Code | Meaning |
 |---|---|
-| 0 | 成功 |
-| 1 | 一般错误（含 doctor 检查失败） |
-| 2 | 用法或配置错误 |
-| 3 | SLS API 错误 |
-| 4 | 连接错误 |
-| 130 | 中断 |
+| 0 | Success |
+| 1 | Error (including a `doctor` run that found problems) |
+| 2 | Usage or config error |
+| 3 | SLS API error |
+| 4 | Connection error |
+| 130 | Interrupted |
 
-## 安全
+## Safety
 
-`slsb` 是只读的：只调用 `GetLogs` 和 `ListLogStores`。除了可选审计日志，它不能写入、删除或修改 SLS 或本机上的任何东西。
+`slsb` is read-only: it only calls `GetLogs` and `ListLogStores`. It cannot write,
+delete, or modify anything in SLS or on your machine beyond the optional audit log.
 
-## 开发
+## Development
 
 ```bash
 npm run build       # tsc -> dist/
@@ -295,6 +292,31 @@ npm test            # jest
 npm run typecheck   # tsc --noEmit
 ```
 
-## 许可证
+## License
 
 ISC
+
+## Install as a Plugin (for AI agents)
+
+The `undefined` CLI ships inside the plugin's root `bin/` directory and is added to PATH automatically when the plugin is enabled — no `npm link` needed. The `undefined` skill is bundled too, so the agent knows which command to use for each scenario.
+
+Plugin packages are built by GitHub Actions (on `v*` tags or manual dispatch) in four formats:
+
+| Target | Manifest |
+|---|---|
+| WorkBuddy / CodeBuddy | `.codebuddy-plugin/plugin.json` |
+| Claude Code | `.claude-plugin/plugin.json` |
+| Cursor | `.cursor-plugin/plugin.json` |
+| Agent Plugins open standard | `plugin.json` at root |
+
+CI only uploads build artifacts (`buddy-plugin-packages`); it does not push to a marketplace repo. To keep your own scenarios across updates, install via buddy-kit:
+
+```bash
+npm install -g github:nico-buddy/buddy-kit
+buddy-kit catalog add gh https://github.com/nico-buddy --scan
+buddy-kit install sls-query@gh
+buddy-kit scenario path sls-query   # locate the writable scenarios directory
+```
+
+The skill's `scenarios/` directory belongs to you: add `xxx.md` files and register trigger conditions in `INDEX.md`. No need to edit `SKILL.md`, and installs/updates never overwrite it. Release packages only carry empty templates, so your local scenarios are never published.
+
