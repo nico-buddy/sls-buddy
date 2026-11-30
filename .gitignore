@@ -11,3 +11,10 @@ logs/
 .workbuddy-ai/
 .codebuddy/
 .DS_Store
+
+# 本地验证归档（不提交）
+dist-archived-*/
+dist-old-*/
+
+# 构建产物：aliyun-sdk 动态读取的 API 定义目录（bundle 脚本生成）
+apis/

@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "name": "sls-query",
+  "version_string": "0.1.0",
+  "description": "阿里云 SLS 日志查询 CLI（slsb）与路由 playbook",
+  "cli": {
+    "bin": "slsb",
+    "path": ".",
+    "bundle": "dist/slsb",
+    "bundleDirs": ["apis"]
+  },
+  "playbook": {
+    "skill": "sls-query-playbook",
+    "base": "skills/base"
+  },
+  "targets": [
+    "workbuddy",
+    "claude-code",
+    "cursor",
+    "agent-plugin"
+  ]
+}

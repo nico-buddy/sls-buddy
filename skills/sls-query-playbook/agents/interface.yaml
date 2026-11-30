@@ -1,0 +1,68 @@
+# Agent interface contract — sls-query-playbook（通用基础版）
+# 范围：随 slsb CLI 分发的通用路由层基线。
+# 团队私有数据（project ID / logstore 名 / 业务词 / 实测计数）不进本仓库，填进本地副本的 logstore-map.md。
+
+name: sls-query-playbook
+version: 0.1.0
+kind: router-playbook            # 只选环境/project/profile/logstore/关键词，执行统一走 slsb
+entrypoint: SKILL.md
+owner: team                      # 各团队自行替换
+review_cadence: >
+  映射变更（新建或停写 logstore、profile 调整）时更新本地 logstore-map.md 并回归 trigger-cases；
+  新报错模式沉淀进 references/query-syntax.md 后补一条可复现证据。
+
+intent: >
+  把日志查询路由到正确的 SLS project / profile / logstore / 关键词，
+  并避免"存在性≠有数据"和 project-logstore 错配这类空转。
+
+inputs:
+  - name: user_request
+    type: natural_language
+    required: true
+    examples:
+      - "查一下生产日志里这个 trace"
+      - "测试环境这个接口报什么错"
+      - "日志为什么是空的"
+
+input_files: []                  # 无文件输入契约；query 作为参数传入
+
+output_contract:
+  primary: >
+    可直接执行的 slsb 命令（含 --profile / --logstore / --from --to / 关键词），
+    以及"日志为空时先证伪什么"的下一步。
+  evidence: >
+    结论以 slsb 返回的命中行数与样本为准；存在性不等于有数据，
+    窗口 / 环境 / logstore 错配必须显式排除。
+  exclusions: >
+    不替代数据库查询 playbook 的数据结论；不解释业务规则与代码结构。
+
+dependencies:
+  cli:
+    - name: slsb
+      path: D:/workspace/tools/slsBuddy
+      install: "npm link（bin=slsb）"
+      config: "slsBuddy 的 profile 配置；数据命令要求显式 --profile 或 SLSB_PROFILE"
+  assets:
+    - references/query-syntax.md
+    - references/logstore-map.template.md
+    - references/trace-strategy.md
+    - references/trigger-cases.md
+    - references/extending.md
+
+gates:
+  - "任何 slsb query 前先加载 SKILL.md"
+  - "profile 必须显式指定；defaultProfile 对数据命令不生效"
+  - "环境由 project 决定，不由 logstore 名决定"
+  - "写 query 前过 query-syntax.md 的 5 秒自检"
+  - "空命中先证伪 project / logstore / 时间窗 / 保留期，再换词"
+
+output_safety:
+  stdout: "JSON/表格信封，始终可机器解析"
+  stderr: "warning 与截断提示；合并重定向时解析前需跳过 warning 前缀"
+
+trust:
+  level: scaffold              # 通用基线，无 live 证据声明
+  missing_evidence:
+    - "各团队真实 project / profile / logstore 映射（本地填写）"
+    - "场景关键词的命中验证（本地实测）"
+    - "触发词回归结果（本地填完 trigger-cases 后跑）"
