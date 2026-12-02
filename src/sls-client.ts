@@ -1,4 +1,10 @@
 import ALY from "aliyun-sdk";
+// aliyun-sdk 的 SLS 定制（host 前缀、x-log-* 头、签名）在 lib/services/sls.js。
+// 原加载路径依赖 fs.existsSync(__dirname + '/services/sls.js')：打包成单文件后
+// __dirname 指向 bundle 所在目录，检查必然失败，导致退化成通用 REST 服务，
+// 请求打到 /logstores 而不是 {project}.endpoint，网关回 405 OLSInvalidMethod。
+// 这里显式副作用导入：esbuild 会把该模块内联并按导入顺序执行，覆盖 ALY.SLS。
+import "aliyun-sdk/lib/services/sls";
 import type { ResolvedProfile } from "./config/config";
 
 export interface SlsClient {
