@@ -1,6 +1,6 @@
 # SLS 查询语法速查（通用）
 
-阿里云 SLS 检索语法的通用坑，与具体业务无关。写 query 前先过下面的自检。
+阿里云 SLS 检索语法的通用坑，与具体业务无关。写 query 前先过下面的自检。CLI 参数、错误码与连通性排查见 [troubleshooting.md](troubleshooting.md)。
 
 ## 写 query 前 5 秒自检
 
@@ -62,7 +62,7 @@
 19. **ID 必须完整且形态精确** — SLS 整 token 匹配。前缀、去连字符、大小写改动都查不到。
 20. **纯数字 ID 命中可能是巧合** — 可能命中浮点数或 JSON 数值字段。纯数字全空时先找可查的业务主键。
 21. **同一 ID 空命中别跨 ≥3 层重试** — 先怀疑 ID 不在日志原文或早于保留期，确认来源。
-22. **trace_id / log_id 写法** — 顶层 `trace_id: xxx` 常报 `key (trace_id) is not config`，用裸 token；有的 logstore 支持 `content.trace_id: <原文>` 点号路径，按该层实测。
+22. **trace_id / log_id 写法** — 顶层 `trace_id: xxx` 常报 `key (trace_id) is not config`，用裸 token；有的 logstore 支持 `content.trace_id: <原文>` 点号路径，按该层实测。链路排查步骤见 [trace-strategy.md](trace-strategy.md)。
 
 ## 结果类
 

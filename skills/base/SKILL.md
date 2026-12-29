@@ -18,7 +18,7 @@ agent_created: true
 - 首次使用或环境可疑：`slsb doctor --profile <name> --format json`，确认 `data.healthy=true`，并看 `data.checks[]`（config/endpoint/project/default logstore/connection/output）。doctor 只验证配置、端点与 logstore 可访问，不代表任意 query 能命中。
 - **必须显式指定 profile**：`--profile <name>` 或 `SLSB_PROFILE`。两者都不给时 slsb 直接报 CONFIG 错——配置里的 `defaultProfile` 对 query / logstores / doctor **不生效**（防误查环境的安全设计，别绕）。
 - **环境由 project 决定，不由 logstore 名决定。** 同名 logstore 可以出现在多个 project，数据不互通。把 A 环境的 logstore 配到 B 环境的 profile 必然 `LogStoreNotExist`；`--logstore` 覆盖不受配置层保护，必须自己保证它属于该 profile 的 project。
-- **命中场景 → 先过「写 query 前自检」→ 按裸 token 拼关键词 → 跑查询。** 未命中 → 先 `slsb logstores --profile <name>` 列候选，按名确认再查。
+- **命中场景 → 先过「写 query 前自检」（细则见 `references/query-syntax.md`）→ 按裸 token 拼关键词 → 跑查询。** 未命中 → 先 `slsb logstores --profile <name>` 列候选，按名确认再查。
 - 关键词或时间窗拿不准时**先宽后窄**；空命中先怀疑关键词或时间窗，别原样重试。
 - 本 CLI **只读**（查询日志、列 logstore、自检），没有写操作；不要把日志查询当成数据修改通道。
 
@@ -78,7 +78,7 @@ agent_created: true
 3. **先宽后窄**：单号/主键本身是好的宽词；不确定第二 token 时先单查主键。
 4. **空命中别原样重试**：SLS 空命中不是缓存问题。先自检，再换词/换窗/换层。
 5. **命中 ≠ 相关**：多词 query 是 AND 匹配，各 token 可能在不同字段凑出"命中"。命中后看原文确认。
-6. **trace_id + log_id**：trace_id 看链路纵深，log_id 看节点横向牵连。先按业务号宽查，再从命中行原文抽出两个 ID 分别收窄；ID 形态按原文精确查（大小写、连字符、前后缀都不能改）。
+6. **trace_id + log_id**：trace_id 看链路纵深，log_id 看节点横向牵连。先按业务号宽查，再从命中行原文抽出两个 ID 分别收窄；ID 形态按原文精确查（大小写、连字符、前后缀都不能改）。步骤见 `references/trace-strategy.md`。
 
 ## 输出约定
 
@@ -131,7 +131,10 @@ slsb config path
 ## Related
 
 - 完整命令参数、默认值与数据结构见同目录 `references/commands.md`。
+- SLS 查询语法坑、关键词与 ID 规则见 `references/query-syntax.md`。
+- `trace_id` / `log_id` 组合排查见 `references/trace-strategy.md`。
 - 连通性/权限/空命中/语法报错的排查见 `references/troubleshooting.md`。
+- 改 description / 触发词后的边界回归见 `references/trigger-cases.md`。
 - 其他数据源（DB、Kafka、Jira）走各自对应的 playbook。
 
 ## 本地场景（可选）

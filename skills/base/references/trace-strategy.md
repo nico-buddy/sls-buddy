@@ -27,4 +27,4 @@
 - 同一 trace 可能同时有 GET / POST 等多种方法，下结论前先区分 method。
 - 跨 project 查 trace 必然空——先定环境再查。
 - 分页截断时用 `--offset` 翻完再下结论，别只看第一页。
-- 计数用 `| select count(1) as cnt` 看行内 `cnt`，别拿外层 `count` 当命中数（见 query-syntax.md）。
+- 计数用 `| select count(1) as cnt` 看行内 `cnt`，别拿外层 `count` 当命中数（见 [query-syntax.md](query-syntax.md)）。
