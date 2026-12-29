@@ -7,6 +7,7 @@
 - 配置发现顺序：`--config` > `$SLSB_CONFIG` > `./slsb.config.json` > 用户配置（Windows `%APPDATA%\slsb\config.json`，其他 `~/.config/slsb/config.json`）。`--config`/`SLSB_CONFIG` 指向不存在的文件报 `CONFIG`。
 - 当前工作目录 `.env` 自动加载（不覆盖已有环境变量）。
 - **数据命令必须显式 profile**：`--profile <name>` 或 `SLSB_PROFILE`（也兼容 `SLS_PROFILE`）。配置里的 `defaultProfile` 对 query/logstores/doctor **不生效**，只用于 `config`/`profile` 辅助命令展示。
+- 顶层 `auth`：`ak` 或 `web`。未写时默认 `ak`。`web` 模式用 RAM 账密登录，不要求 AK。
 - profile 字段：`endpoint`、`project`、`accessKeyId`、`accessKeySecret`（或 `accessKeySecretEnv`）、`securityToken`（或 `securityTokenEnv`）、`defaultLogstore`、`defaultLine`、`defaultQuery`。
 - 凭据发现顺序（环境变量优先）：`endpoint` = `SLSB_ENDPOINT` > `SLS_ENDPOINT` > 配置；`project` = `SLSB_PROJECT` > `SLS_PROJECT` > 配置；`accessKeyId` = `SLSB_ACCESS_KEY_ID` > `SLS_ACCESS_KEY_ID` > 配置；`accessKeySecret` = `accessKeySecretEnv` 指向的变量 > `SLSB_ACCESS_KEY_SECRET` > `SLS_ACCESS_KEY_SECRET` > 内联值。
 - `endpoint` 未带 `http(s)://` 时自动补 `https://`。缺 endpoint/project/accessKeyId/accessKeySecret 报 `CONFIG`。

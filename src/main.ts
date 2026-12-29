@@ -2,6 +2,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { writeAuditLog, type AuditEntry } from "./audit";
+import { loadLoginConfig, type LoginConfig } from "./auth/login-config";
+import { login, type LoginResult } from "./auth/login";
+import { resolveAuthMode } from "./auth/mode";
+import type { PathOptions } from "./auth/paths";
 import { runConfigCommand } from "./commands/config";
 import { runDoctorCommand } from "./commands/doctor";
 import { runLogstoresCommand } from "./commands/logstores";
@@ -24,10 +28,14 @@ import {
 } from "./errors";
 import { resolveFormat, type ResolvedFormat, type SuccessEnvelope } from "./output/envelope";
 import { renderSuccess } from "./output/format";
+import {
+  createConsoleSlsClient,
+  ensureConsoleSession,
+} from "./console-client";
 import { createSlsClient, type SlsClient } from "./sls-client";
 import { VERSION } from "./version";
 
-const COMMANDS = new Set(["query", "logstores", "doctor", "config", "profile"]);
+const COMMANDS = new Set(["query", "logstores", "doctor", "config", "profile", "login"]);
 const QUERY_COMMANDS = new Set(["query"]);
 
 interface CliValues {
@@ -44,6 +52,7 @@ interface CliValues {
   file?: string;
   "no-truncate"?: boolean;
   "audit-log"?: string;
+  auth?: string;
   verbose?: boolean;
   help?: boolean;
   version?: boolean;
@@ -60,6 +69,8 @@ export interface CliDeps {
   homeDir?: string;
   platform?: NodeJS.Platform;
   slsFactory?: (config: ResolvedConfig) => SlsClient;
+  loginFn?: (config: LoginConfig, options?: PathOptions) => Promise<LoginResult | unknown>;
+  loginConfig?: LoginConfig;
 }
 
 export async function runCli(argv: string[], deps: CliDeps = {}): Promise<number> {
@@ -118,6 +129,40 @@ export async function runCli(argv: string[], deps: CliDeps = {}): Promise<number
       loadDotEnv(cwd);
     }
 
+    const pathOptions: PathOptions = {
+      env,
+      cwd,
+      homeDir: deps.homeDir,
+      platform: deps.platform,
+    };
+    const auth = resolveAuthMode(values.auth, { ...pathOptions, configPath: values.config });
+
+    if (command === "login") {
+      const loginConfig = deps.loginConfig ?? loadLoginConfig({ ...pathOptions, requirePassword: true });
+      const result = (await (deps.loginFn ?? login)(loginConfig, pathOptions)) as LoginResult;
+      const durationMs = Date.now() - started;
+      if (format === "json") {
+        stdout.write(
+          `${JSON.stringify(
+            {
+              ok: true,
+              command: "login",
+              accountType: result.accountType,
+              username: result.username,
+              cookieCount: result.cookieCount,
+              sessionFile: result.sessionFile,
+              durationMs,
+            },
+            null,
+            2
+          )}\n`
+        );
+      } else {
+        stdout.write(`Logged in as ${result.username}. Session: ${result.sessionFile}\n`);
+      }
+      return 0;
+    }
+
     if (command === "config" || command === "profile") {
       format = resolveFormat(
         (values.format as OutputFormat | undefined) ?? envFormat(env) ?? "auto",
@@ -160,6 +205,8 @@ export async function runCli(argv: string[], deps: CliDeps = {}): Promise<number
       homeDir: deps.homeDir,
       platform: deps.platform,
       requireExplicitProfile: true,
+      requireAccessKey: auth === "ak",
+      auth,
     });
     format = resolveFormat(config.output.format, stdoutIsTTY);
 
@@ -175,10 +222,36 @@ export async function runCli(argv: string[], deps: CliDeps = {}): Promise<number
       );
     }
 
-    const factory = deps.slsFactory ?? defaultSlsFactory;
-    const sls = factory(config);
+    let sessionError: unknown;
+    let sls: SlsClient;
+    if (deps.slsFactory) {
+      sls = deps.slsFactory(config);
+    } else if (auth === "web") {
+      try {
+        const session = await ensureConsoleSession({
+          ...pathOptions,
+          stderr,
+          loginFn: deps.loginFn,
+          loginConfig: deps.loginConfig,
+        });
+        sls = createConsoleSlsClient(session);
+      } catch (err) {
+        if (command !== "doctor") throw err;
+        sessionError = err;
+        sls = {
+          getLogs: async () => {
+            throw err;
+          },
+          listLogStores: async () => {
+            throw err;
+          },
+        };
+      }
+    } else {
+      sls = defaultSlsFactory(config);
+    }
 
-    const ctx: CommandContext = { config, sls, logstore };
+    const ctx: CommandContext = { config, sls, logstore, sessionError };
     const result = await executeCommand(ctx, command, executedQuery, values, line, offset);
 
     for (const warning of result.warnings ?? []) {
@@ -287,6 +360,7 @@ function parseCliArgs(argv: string[]): { values: CliValues; positionals: string[
         file: { type: "string", short: "f" },
         "no-truncate": { type: "boolean" },
         "audit-log": { type: "string" },
+        auth: { type: "string" },
         verbose: { type: "boolean", short: "v" },
         help: { type: "boolean", short: "h" },
         version: { type: "boolean", short: "V" },
@@ -304,6 +378,13 @@ function validateCommandOptions(
   args: string[],
   values: CliValues
 ): void {
+  if (command === "login") {
+    if (args.length > 0) {
+      throw new UsageError(`Unexpected arguments: ${args.join(" ")}`);
+    }
+    return;
+  }
+
   if (command === "config" || command === "profile") {
     if (values.profile !== undefined) {
       throw new UsageError(
@@ -506,6 +587,8 @@ Usage:
   slsb <command> [arguments] [options]
 
 Commands:
+  login                Log in with the RAM user and save a web session
+                       query/logstores/doctor also log in automatically when needed
   query <keyword|->    Query SLS logs (pass query string, - for stdin, or --file)
   logstores            List all logstores under the configured SLS project
   doctor               Check config, connectivity and logstore access
@@ -534,6 +617,7 @@ Options:
       --format <fmt>      auto|table|json (default: auto)
       --no-truncate       Return full log fields (may be very large)
       --audit-log <path>  Append a JSONL audit record
+      --auth <mode>       ak|web (overrides config.auth; default: config.auth or ak)
   -v, --verbose           Print stack traces
   -h, --help              Show this help
   -V, --version           Show version
@@ -544,15 +628,19 @@ Exit codes:
 Config discovery:
   --config > $SLSB_CONFIG > ./slsb.config.json > user config
   User config: %APPDATA%\\slsb\\config.json (Windows) or ~/.config/slsb/config.json
+  Login config: $SLSB_LOGIN_CONFIG > $SLSW_CONFIG > ./slsb.login.json > ./slsw.config.json
+                > %APPDATA%\\slsb\\login.json > %APPDATA%\\slsw\\config.json
 
 Environment:
   SLSB_PROFILE, SLSB_ENDPOINT, SLSB_ACCESS_KEY_ID, SLSB_ACCESS_KEY_SECRET,
   SLSB_PROJECT, SLSB_DEFAULT_LOGSTORE, SLSB_DEFAULT_LINE, SLSB_FORMAT
+  SLSB_PASSWORD, SLSB_MFA_SECRET, SLSW_PASSWORD, SLSW_MFA_SECRET
   Legacy aliases: SLS_ENDPOINT, SLS_ACCESS_KEY_ID, SLS_ACCESS_KEY_SECRET,
   SLS_PROJECT, SLS_SECURITY_TOKEN, SLS_DEFAULT_LOGSTORE, SLS_DEFAULT_LINE, SLS_DEFAULT_QUERY
   .env in the current directory is loaded automatically
 
 Examples:
+  slsb login
   slsb profile list
   slsb query "54K292" --profile pro-web --from 2026-10-01
   slsb query "GET" --profile sit-ingress --from "2026-11-04 10:00:00" --to "2026-11-04 11:00:00"

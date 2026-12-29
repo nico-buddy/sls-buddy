@@ -19,6 +19,7 @@ function makeConfig(): ResolvedConfig {
     output: { format: "auto", maxColWidth: 60 },
     audit: { enabled: false, path: null },
     configPath: null,
+    auth: "ak",
   };
 }
 

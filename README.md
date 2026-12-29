@@ -38,6 +38,29 @@ npm run build
 npm link          # makes `slsb` available globally
 ```
 
+## Auth
+
+`slsb` supports two auth modes:
+
+- `web`: RAM username/password login, then query through the SLS web APIs. Query/logstores/doctor log in automatically when the session is missing.
+- `ak`: the original AccessKey SDK path.
+
+Auth mode is controlled by top-level `auth` in the config file: `ak` or `web`. If omitted, the default is `ak`. A single command can override it with `--auth web|ak`.
+
+Login config discovery:
+
+1. `$SLSB_LOGIN_CONFIG` / `$SLSW_CONFIG`
+2. `./slsb.login.json` / `./slsw.config.json`
+3. `%APPDATA%\slsb\login.json`
+4. `%APPDATA%\slsw\config.json`
+
+Copy `slsb.login.example.json` to `%APPDATA%\slsb\login.json` and fill in the full RAM username. Prefer `SLSB_PASSWORD` / `SLSB_MFA_SECRET` (or the existing `SLSW_PASSWORD` / `SLSW_MFA_SECRET`) over writing secrets into the file.
+
+```bash
+slsb login
+slsb doctor --profile pro-web
+```
+
 ## Configure
 
 `slsb` reads the first config file it finds:
@@ -47,10 +70,11 @@ npm link          # makes `slsb` available globally
 3. `./slsb.config.json` (current directory)
 4. `%APPDATA%\slsb\config.json` (Windows) or `~/.config/slsb/config.json`
 
-Copy `slsb.config.example.json` to `slsb.config.json` and fill in your own values.
+Copy `slsb.config.example.json` to `slsb.config.json` and fill in your own values. Top-level `auth` is `ak` or `web`.
 
 ```json
 {
+  "auth": "ak",
   "profiles": {
     "pro-web": {
       "endpoint": "https://cn-shanghai.log.aliyuncs.com",
@@ -72,9 +96,9 @@ Copy `slsb.config.example.json` to `slsb.config.json` and fill in your own value
 |---|---|---|
 | `endpoint` | yes | Bare host or full URL; `https://` is added if missing |
 | `project` | yes | SLS project name |
-| `accessKeyId` | yes | AK id |
-| `accessKeySecretEnv` | one of these | Name of an env var holding the secret — **preferred** |
-| `accessKeySecret` | one of these | Inline secret; avoid, it ends up in plaintext |
+| `accessKeyId` | required in `ak` mode | AK id; optional in `web` mode |
+| `accessKeySecretEnv` | one of these in `ak` mode | Name of an env var holding the secret — **preferred** |
+| `accessKeySecret` | one of these in `ak` mode | Inline secret; avoid, it ends up in plaintext |
 | `securityTokenEnv` / `securityToken` | no | For STS temporary credentials |
 | `defaultLogstore` | no | Lets you omit `--logstore` |
 | `defaultLine` | no | 1–100, default 20 |

@@ -20,6 +20,7 @@ function makeConfig(overrides: Partial<ResolvedConfig> = {}): ResolvedConfig {
     output: { format: "auto", maxColWidth: 60 },
     audit: { enabled: false, path: null },
     configPath: null,
+    auth: "ak",
     ...overrides,
   };
 }

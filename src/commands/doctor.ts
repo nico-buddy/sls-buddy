@@ -22,6 +22,27 @@ export async function runDoctorCommand(ctx: CommandContext): Promise<CommandResu
     status: "ok",
     detail: profile.project,
   });
+  checks.push({
+    check: "auth",
+    status: "ok",
+    detail: ctx.config.auth,
+  });
+  if (ctx.config.auth === "web") {
+    if (ctx.sessionError) {
+      checks.push({
+        check: "session",
+        status: "fail",
+        detail: describeError(ctx.sessionError),
+      });
+      exitCode = 1;
+    } else {
+      checks.push({
+        check: "session",
+        status: "ok",
+        detail: "web session loaded",
+      });
+    }
+  }
 
   if (profile.defaultLogstore) {
     checks.push({
@@ -38,6 +59,9 @@ export async function runDoctorCommand(ctx: CommandContext): Promise<CommandResu
   }
 
   try {
+    if (ctx.config.auth === "web" && ctx.sessionError) {
+      throw ctx.sessionError;
+    }
     const data = await ctx.sls.listLogStores({
       projectName: profile.project,
     });

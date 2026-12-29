@@ -107,6 +107,32 @@ describe("loadConfig", () => {
     ).toThrow('Unknown profile "nope"');
   });
 
+  it("loads a profile without access keys in web auth mode", () => {
+    writeTempConfig(tmpDir, {
+      profiles: {
+        "crm-prod": {
+          endpoint: "https://cn-shanghai.log.aliyuncs.com",
+          project: "crm-prod",
+          defaultLogstore: "app-web",
+        },
+      },
+    });
+    const cfg = loadConfig(
+      { profile: "crm-prod" },
+      {
+        env: {},
+        cwd: tmpDir,
+        homeDir: tmpDir,
+        requireExplicitProfile: true,
+        requireAccessKey: false,
+        auth: "web",
+      }
+    );
+    expect(cfg.auth).toBe("web");
+    expect(cfg.profile.project).toBe("crm-prod");
+    expect(cfg.profile.accessKeyId).toBe("");
+  });
+
   it("throws when accessKeySecretEnv references unset env var", () => {
     writeTempConfig(tmpDir, validConfig);
     expect(() =>

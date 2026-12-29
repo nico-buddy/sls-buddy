@@ -5,6 +5,9 @@ coverage/
 .env.*
 slsb.config.json
 slsb.config.json.tmp-*
+slsb.login.json
+session.json
+chrome-profile/
 logs/
 *.log
 .workbuddy/

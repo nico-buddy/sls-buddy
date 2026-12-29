@@ -20,5 +20,6 @@ await build({
   platform: "node",
   target: "node20",
   outfile: "dist/slsb",
+  external: ["playwright-core"],
   // src/cli.ts 顶部已有 shebang，esbuild 会保留，不要再加 banner
 });

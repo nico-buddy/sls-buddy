@@ -1,0 +1,11 @@
+{
+  "accountType": "ram",
+  "username": "user@domain.onaliyun.com",
+  "password": "",
+  "passwordEnv": "SLSB_PASSWORD",
+  "mfaSecret": "",
+  "mfaSecretEnv": "SLSB_MFA_SECRET",
+  "headed": false,
+  "loginTimeoutSec": 180,
+  "chromePath": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"
+}

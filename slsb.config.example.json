@@ -1,4 +1,5 @@
 {
+  "auth": "ak",
   "profiles": {
     "pro-web": {
       "endpoint": "https://cn-shanghai.log.aliyuncs.com",

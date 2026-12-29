@@ -29,11 +29,14 @@ export interface ResolvedProfile {
   defaultQuery: string;
 }
 
+export type AuthMode = "ak" | "web";
+
 export interface ResolvedConfig {
   profile: ResolvedProfile;
   output: OutputSettings;
   audit: AuditSettings;
   configPath: string | null;
+  auth: AuthMode;
 }
 
 export interface ConfigOverrides {
@@ -51,6 +54,8 @@ export interface LoadConfigOptions {
   homeDir?: string;
   platform?: NodeJS.Platform;
   requireExplicitProfile?: boolean;
+  requireAccessKey?: boolean;
+  auth?: AuthMode;
 }
 
 export interface ConfigPathOptions extends LoadConfigOptions {
@@ -71,6 +76,7 @@ interface ProfileFile {
 }
 
 interface ConfigFile {
+  auth?: unknown;
   defaultProfile?: unknown;
   profiles?: unknown;
   output?: unknown;
@@ -101,15 +107,29 @@ export function loadConfig(
   const output = resolveOutputSettings(file, env, overrides);
   const configDir = configPath ? path.dirname(configPath) : cwd;
   const audit = resolveAuditSettings(file, env, overrides, configDir, cwd);
+  const requireAccessKey = options.requireAccessKey ?? options.auth !== "web";
   const profile = resolveProfile(
     file,
     overrides,
     env,
     configDir,
-    options.requireExplicitProfile ?? false
+    options.requireExplicitProfile ?? false,
+    requireAccessKey
   );
 
-  return { profile, output, audit, configPath };
+  return { profile, output, audit, configPath, auth: options.auth ?? (requireAccessKey ? "ak" : "web") };
+}
+
+/** Read top-level auth from the discovered config file. Missing means unset. */
+export function readConfiguredAuth(options: ConfigPathOptions = {}): AuthMode | undefined {
+  const configPath = resolveConfigPath(options);
+  if (!configPath) return undefined;
+  const file = readConfigFile(configPath);
+  if (file.auth === undefined || file.auth === null || file.auth === "") return undefined;
+  const raw = String(file.auth).trim().toLowerCase();
+  if (raw === "ak") return "ak";
+  if (raw === "web" || raw === "console") return "web";
+  throw new ConfigError(`Config auth must be "ak" or "web"`);
 }
 
 /** Locate the config file without requiring credentials. */
@@ -176,7 +196,8 @@ function resolveProfile(
   overrides: ConfigOverrides,
   env: NodeJS.ProcessEnv,
   _configDir: string,
-  requireExplicitProfile: boolean
+  requireExplicitProfile: boolean,
+  requireAccessKey: boolean
 ): ResolvedProfile {
   const profiles = asObject(file.profiles, "profiles");
   const hasProfiles = profiles !== undefined && Object.keys(profiles).length > 0;
@@ -241,7 +262,7 @@ function resolveProfile(
     asString(fileProfile.accessKeyId, `profiles.${profileName}.accessKeyId`) ??
     "";
 
-  if (!accessKeyId) {
+  if (requireAccessKey && !accessKeyId) {
     throw new ConfigError(
       `Missing SLS access key ID. Set profiles.${profileName}.accessKeyId, SLSB_ACCESS_KEY_ID, or SLS_ACCESS_KEY_ID.`
     );
@@ -253,6 +274,7 @@ function resolveProfile(
   );
   const accessKeySecretFromEnv = accessKeySecretEnv ? env[accessKeySecretEnv] : undefined;
   if (
+    requireAccessKey &&
     accessKeySecretEnv &&
     accessKeySecretFromEnv === undefined &&
     env.SLSB_ACCESS_KEY_SECRET === undefined &&
@@ -271,7 +293,7 @@ function resolveProfile(
     asString(fileProfile.accessKeySecret, `profiles.${profileName}.accessKeySecret`) ??
     "";
 
-  if (!accessKeySecret) {
+  if (requireAccessKey && !accessKeySecret) {
     throw new ConfigError(
       `Missing SLS access key secret. Set profiles.${profileName}.accessKeySecretEnv, SLSB_ACCESS_KEY_SECRET, or SLS_ACCESS_KEY_SECRET.`
     );

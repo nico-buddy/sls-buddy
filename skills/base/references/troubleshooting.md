@@ -25,7 +25,7 @@ doctor 只验证"可访问"，**不代表任意 query 能命中**。命中问题
 
 - **缺 profile**：数据命令要 `--profile <name>` 或 `SLSB_PROFILE`；`defaultProfile` 对 query/logstores/doctor 不生效。`slsb profile list` 看可用 profile。
 - **缺 logstore**：没设 `--logstore` 且 profile 无 `defaultLogstore`（也无 `SLSB_DEFAULT_LOGSTORE`）。
-- **缺配置字段**：endpoint / project / accessKeyId / accessKeySecret 任一缺失；`accessKeySecretEnv` 指向的变量未设置也会报 `CONFIG`。
+- **缺配置字段**：endpoint / project 缺失会报 `CONFIG`。`ak` 模式下还要求 accessKeyId / accessKeySecret；`accessKeySecretEnv` 指向的变量未设置也会报 `CONFIG`。`web` 模式不要求 AK。
 - **时间格式错误**：`invalid time "..."` —— 只支持 `yyyy-MM-dd`、`yyyy-MM-dd HH:mm:ss`、unix 秒；缺秒（`yyyy-MM-dd HH:mm`）要补成 `HH:mm:00`。
 - **时间先后错误**：`from_time must be earlier than to_time` —— 只给 `--to` 且日期在过去（默认 from=今天）；同时给 `--from`。
 - **`--line` 越界**：必须是 1–100；`--offset` 必须正整数；`--reverse` 必须是布尔值。

@@ -57,6 +57,29 @@ npm run build
 npm link          # 让 `slsb` 全局可用
 ```
 
+## 认证
+
+`slsb` 支持两种认证：
+
+- `web`：用 RAM 账密登录后，走网页接口查日志。没有有效会话时会自动登录。
+- `ak`：原来的 AccessKey SDK 路径。
+
+认证方式由配置文件顶层的 `auth` 控制，取值 `ak` 或 `web`。未写时默认 `ak`。单次命令可用 `--auth web|ak` 覆盖。
+
+登录配置查找顺序：
+
+1. `$SLSB_LOGIN_CONFIG` / `$SLSW_CONFIG`
+2. 当前目录的 `slsb.login.json` / `slsw.config.json`
+3. `%APPDATA%\slsb\login.json`
+4. `%APPDATA%\slsw\config.json`
+
+把 `slsb.login.example.json` 复制为 `%APPDATA%\slsb\login.json`，填写 RAM 完整登录名。密码和 MFA 建议放环境变量 `SLSB_PASSWORD` / `SLSB_MFA_SECRET`，也兼容已有的 `SLSW_PASSWORD` / `SLSW_MFA_SECRET`。
+
+```bash
+slsb login
+slsb doctor --profile pro-web
+```
+
 ## 配置
 
 `slsb` 读取找到的第一个配置文件：
@@ -66,10 +89,11 @@ npm link          # 让 `slsb` 全局可用
 3. `./slsb.config.json`（当前目录）
 4. `%APPDATA%\slsb\config.json`（Windows）或 `~/.config/slsb/config.json`
 
-把 `slsb.config.example.json` 复制为 `slsb.config.json`，填入自己的值。
+把 `slsb.config.example.json` 复制为 `slsb.config.json`，填入自己的值。顶层 `auth` 取 `ak` 或 `web`。
 
 ```json
 {
+  "auth": "ak",
   "profiles": {
     "pro-web": {
       "endpoint": "https://cn-shanghai.log.aliyuncs.com",
@@ -91,9 +115,9 @@ npm link          # 让 `slsb` 全局可用
 |---|---|---|
 | `endpoint` | 是 | 裸主机或完整 URL；缺少 `https://` 会自动补 |
 | `project` | 是 | SLS project 名称 |
-| `accessKeyId` | 是 | AK id |
-| `accessKeySecretEnv` | 二选一 | 存放密钥的环境变量名——**推荐** |
-| `accessKeySecret` | 二选一 | 内联密钥；不推荐，会明文落盘 |
+| `accessKeyId` | `ak` 模式必填 | AK id；`web` 模式可省略 |
+| `accessKeySecretEnv` | `ak` 模式二选一 | 存放密钥的环境变量名——**推荐** |
+| `accessKeySecret` | `ak` 模式二选一 | 内联密钥；不推荐，会明文落盘 |
 | `securityTokenEnv` / `securityToken` | 否 | STS 临时凭据 |
 | `defaultLogstore` | 否 | 有了它可省略 `--logstore` |
 | `defaultLine` | 否 | 1–100，默认 20 |

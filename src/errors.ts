@@ -20,6 +20,22 @@ export class UsageError extends Error {
   }
 }
 
+export class SlsError extends Error {
+  code = "sls_console";
+  constructor(message: string) {
+    super(message);
+    this.name = "SlsError";
+  }
+}
+
+export class ConnectionError extends Error {
+  code = "ECONNRESET";
+  constructor(message: string) {
+    super(message);
+    this.name = "ConnectionError";
+  }
+}
+
 export function describeError(err: unknown): string {
   if (err instanceof Error && err.message) return err.message;
   if (err && typeof err === "object") {

@@ -5,6 +5,7 @@ export interface CommandContext {
   config: ResolvedConfig;
   sls: SlsClient;
   logstore: string | null;
+  sessionError?: unknown;
 }
 
 export interface CheckRow {
