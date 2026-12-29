@@ -15,7 +15,8 @@ agent_created: true
 **任何 `slsb query` 前必须先加载本 skill，再走决策流程。加载前不要直接跑查询。**
 
 - 先确认 CLI 可用：`slsb --version`。插件方式安装时 `slsb` 随包分发在插件的 `bin/`，插件启用后自动进 PATH，无需 npm link。若命令丢失，说明插件未启用或 PATH 未刷新；从源码安装时才需要 `npm run build && npm link`。
-- 首次使用或环境可疑：`slsb doctor --profile <name> --format json`，确认 `data.healthy=true`，并看 `data.checks[]`（config/endpoint/project/default logstore/connection/output）。doctor 只验证配置、端点与 logstore 可访问，不代表任意 query 能命中。
+- 认证方式由配置顶层 `auth` 控制：`ak` 或 `web`，未写时默认 `ak`。`web` 用 RAM 账密登录后走网页接口；没有有效会话时 query/logstores/doctor 会自动登录。单次命令可用 `--auth web|ak` 覆盖。登录：`slsb login`。密码和 MFA 优先环境变量 `SLSB_PASSWORD` / `SLSB_MFA_SECRET`。
+- 首次使用或环境可疑：`slsb doctor --profile <name> --format json`，确认 `data.healthy=true`，并看 `data.checks[]`（config/endpoint/project/auth/session/default logstore/connection/output）。doctor 只验证配置、端点与 logstore 可访问，不代表任意 query 能命中。同一批查询（含 `*` / 空 query）全部失败时，先 doctor，别改 logstore 名或关键词。
 - **必须显式指定 profile**：`--profile <name>` 或 `SLSB_PROFILE`。两者都不给时 slsb 直接报 CONFIG 错——配置里的 `defaultProfile` 对 query / logstores / doctor **不生效**（防误查环境的安全设计，别绕）。
 - **环境由 project 决定，不由 logstore 名决定。** 同名 logstore 可以出现在多个 project，数据不互通。把 A 环境的 logstore 配到 B 环境的 profile 必然 `LogStoreNotExist`；`--logstore` 覆盖不受配置层保护，必须自己保证它属于该 profile 的 project。
 - **命中场景 → 先过「写 query 前自检」（细则见 `references/query-syntax.md`）→ 按裸 token 拼关键词 → 跑查询。** 未命中 → 先 `slsb logstores --profile <name>` 列候选，按名确认再查。
@@ -30,10 +31,11 @@ agent_created: true
 | 从 stdin/文件读 query | `slsb query - --profile <name>` / `slsb query -f q.txt --profile <name>` |
 | 列 logstore | `slsb logstores --profile <name> --format json` |
 | 环境自检 | `slsb doctor --profile <name> --format json` |
+| RAM 登录 | `slsb login` |
 | 列 profile | `slsb profile list` |
 | 配置文件位置 | `slsb config path` |
 
-通用 flag：`-p/--profile <name>`、`-c/--config <path>`、`-l/--logstore <name>`（覆盖 profile 的 defaultLogstore）、`-f/--file <path>`、`--format auto|table|json`、`--from` / `--to`、`--line <n>`、`--offset <n>`、`--reverse <bool>`、`--topic <string>`、`--no-truncate`、`--audit-log <path>`、`-v/--verbose`、`-h/--help`、`-V/--version`。
+通用 flag：`-p/--profile <name>`、`-c/--config <path>`、`-l/--logstore <name>`（覆盖 profile 的 defaultLogstore）、`-f/--file <path>`、`--format auto|table|json`、`--from` / `--to`、`--line <n>`、`--offset <n>`、`--reverse <bool>`、`--topic <string>`、`--no-truncate`、`--audit-log <path>`、`--auth ak|web`、`-v/--verbose`、`-h/--help`、`-V/--version`。
 
 - `--line` 默认取 profile 的 `defaultLine`（默认 20），范围 1–100。
 - `--reverse` 默认 `true`（最新在前）；`false` 最旧在前。
@@ -68,6 +70,7 @@ agent_created: true
 3. **`select` 了 `message`/`log_id`/`level`/`file` 吗？** 这些字段通常未建索引，`select` 会报 `Column 'X' cannot be resolved`。改成裸 token + `count(1) as cnt`；要取值就读原始行（`--line` + `--no-truncate`）。
 4. **key:value 与裸 token 混用漏 `AND` 了吗？** 补 `AND`，或全用裸 token。
 5. **profile 与 logstore 同 project 吗？** 跨 project 必 `LogStoreNotExist`，`query=*` 也一样。
+6. **带了 `#` 吗？** 行尾注释不属于 query，会报 `unexpected NUMBER_SIGN`。只留 `#` 前的关键词。
 
 **连续 2 条以上 400 就停手**，按上面几类归类一次改对，别一条条试。
 
@@ -110,11 +113,13 @@ agent_created: true
 14. **截断 warning 在 stderr** — 合并重定向落盘时首行带 `warning:` 前缀，`json.load` 会失败；只重定向 stdout，或解析前定位首个 `{`。
 15. **ID 空命中别跨 ≥3 层重试** — 先怀疑 ID 不在日志原文或早于保留期，确认来源。
 16. **>5s 是扫描太宽** — 加第二 token、缩小时间窗、减小 `--line`。
+17. **同一批查询全失败先查环境** — 含 `*` / 空 query 也失败时，是 CLI、认证或网络问题，不是 logstore 名错。`web` 模式看 session；误走 `ak` 常见 `SignatureNotMatch` / `AccessKeyId is disabled`。
 
 ## Examples
 
 ```bash
 slsb --version
+slsb login
 slsb profile list
 slsb doctor --profile <name> --format json
 slsb logstores --profile <name> --format json

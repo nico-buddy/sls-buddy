@@ -1,16 +1,17 @@
 # slsb Command Reference
 
-顶层命令（5 个）：`query`、`logstores`、`doctor`、`config`、`profile`。**全部为只读操作**（查询日志、列 logstore、自检），没有写命令。
+顶层命令（6 个）：`query`、`logstores`、`doctor`、`login`、`config`、`profile`。查询类命令只读；`login` 只在本机保存 RAM 网页会话，不写 SLS。
 
 ## 配置与凭据
 
 - 配置发现顺序：`--config` > `$SLSB_CONFIG` > `./slsb.config.json` > 用户配置（Windows `%APPDATA%\slsb\config.json`，其他 `~/.config/slsb/config.json`）。`--config`/`SLSB_CONFIG` 指向不存在的文件报 `CONFIG`。
 - 当前工作目录 `.env` 自动加载（不覆盖已有环境变量）。
 - **数据命令必须显式 profile**：`--profile <name>` 或 `SLSB_PROFILE`（也兼容 `SLS_PROFILE`）。配置里的 `defaultProfile` 对 query/logstores/doctor **不生效**，只用于 `config`/`profile` 辅助命令展示。
-- 顶层 `auth`：`ak` 或 `web`。未写时默认 `ak`。`web` 模式用 RAM 账密登录，不要求 AK。
+- 顶层 `auth`：`ak` 或 `web`。未写时默认 `ak`。单次命令可用 `--auth ak|web` 覆盖。`web` 模式用 RAM 账密登录，不要求 AK。
+- 登录配置发现顺序：`$SLSB_LOGIN_CONFIG` / `$SLSW_CONFIG` > `./slsb.login.json` / `./slsw.config.json` > `%APPDATA%\slsb\login.json` > `%APPDATA%\slsw\config.json`。密码和 MFA 优先 `SLSB_PASSWORD` / `SLSB_MFA_SECRET`（兼容 `SLSW_PASSWORD` / `SLSW_MFA_SECRET`）。
 - profile 字段：`endpoint`、`project`、`accessKeyId`、`accessKeySecret`（或 `accessKeySecretEnv`）、`securityToken`（或 `securityTokenEnv`）、`defaultLogstore`、`defaultLine`、`defaultQuery`。
 - 凭据发现顺序（环境变量优先）：`endpoint` = `SLSB_ENDPOINT` > `SLS_ENDPOINT` > 配置；`project` = `SLSB_PROJECT` > `SLS_PROJECT` > 配置；`accessKeyId` = `SLSB_ACCESS_KEY_ID` > `SLS_ACCESS_KEY_ID` > 配置；`accessKeySecret` = `accessKeySecretEnv` 指向的变量 > `SLSB_ACCESS_KEY_SECRET` > `SLS_ACCESS_KEY_SECRET` > 内联值。
-- `endpoint` 未带 `http(s)://` 时自动补 `https://`。缺 endpoint/project/accessKeyId/accessKeySecret 报 `CONFIG`。
+- `endpoint` 未带 `http(s)://` 时自动补 `https://`。缺 endpoint / project 报 `CONFIG`。`ak` 模式还要求 accessKeyId / accessKeySecret；`web` 模式不要求 AK。
 - `defaultLine` 默认 20，范围 1–100；`defaultQuery` 默认 `*`。
 - 输出：`output.format` = `auto|table|json`（默认 auto），`output.maxColWidth` 默认 60（>=4）。`SLSB_FORMAT` 可覆盖 format。
 - 审计：`audit.enabled` + `audit.path`；`--audit-log <path>` 可覆盖。审计失败只报 warning，不影响结果。
@@ -20,6 +21,7 @@
 
 ```json
 {
+  "auth": "ak",
   "profiles": {
     "<profile-name>": {
       "endpoint": "<sls-endpoint>",
@@ -61,9 +63,14 @@
 
 ### `slsb doctor --profile <name>`
 
-- 只读。`data`：`{ healthy, checks, ... }`，`checks[]` 含 `{ check, status, detail }`：`config`、`endpoint`、`project`、`default logstore`、`connection`、`output`。
-- `default logstore` 未配置时为 `warn`（非错误）；`connection` 失败时 `status=fail`、`healthy=false`、`exitCode=1`。
+- 只读。`data`：`{ healthy, checks, ... }`，`checks[]` 含 `{ check, status, detail }`：`config`、`endpoint`、`project`、`auth`、`session`（仅 `web`）、`default logstore`、`connection`、`output`。
+- `default logstore` 未配置时为 `warn`（非错误）；`session` 或 `connection` 失败时 `status=fail`、`healthy=false`、`exitCode=1`。
 - doctor 只验证可访问性，不代表任意 query 能命中。
+
+### `slsb login`
+
+- 用登录配置里的 RAM 用户登录，并保存网页会话。`web` 模式下 query/logstores/doctor 在会话缺失时也会自动登录。
+- 不接受查询类 flag。
 
 ### `slsb config <action>`
 
@@ -111,7 +118,8 @@
 ## 常用组合
 
 ```bash
-# 自检 → 列 logstore → 探活
+# 登录（web）→ 自检 → 列 logstore → 探活
+slsb login
 slsb doctor --profile <name> --format json
 slsb logstores --profile <name> --format json
 slsb query '*' --profile <name> --logstore <logstore> --line 2 --format json

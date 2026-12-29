@@ -13,8 +13,10 @@ slsb doctor --profile <name> --format json
 | config | 没有配置文件或 JSON 解析失败；`slsb config path` 确认。纯环境变量是正常值（`environment only`） |
 | endpoint | 未配置 endpoint；`SLSB_ENDPOINT`/`SLS_ENDPOINT` 或 profile 的 `endpoint` |
 | project | 未配置 project；`SLSB_PROJECT`/`SLS_PROJECT` 或 profile 的 `project` |
+| auth | 当前认证模式：`ak` 或 `web` |
+| session | 仅 `web`：RAM 网页会话缺失、过期或自动登录失败；查登录配置与 `SLSB_PASSWORD` / `SLSB_MFA_SECRET`，必要时 `slsb login` |
 | default logstore | `warn` = 未配置默认 logstore（非错误）；query 时要显式 `--logstore` |
-| connection | endpoint 不可达 / 凭据错误 / project 无权限；`detail` 是原始错误，`healthy=false` 且 exit 1 |
+| connection | endpoint 不可达 / 凭据错误 / project 无权限 / 网页会话失败；`detail` 是原始错误，`healthy=false` 且 exit 1 |
 | output | format/maxColWidth 配置异常（如 maxColWidth < 4） |
 
 doctor 只验证"可访问"，**不代表任意 query 能命中**。命中问题按下面排查。
@@ -49,6 +51,8 @@ SLS API 返回的语法/服务错误。按报错文案归类，别一条条试�
 | `Function regexp_count not registered` | SLS SQL 没有该函数 | 裸 token + `count(1) as cnt`，或 `count(1) where regexp_like(<字段>,'<pattern>')` |
 | `'date_format(...)' must be an aggregate expression or appear in GROUP BY` | 非聚合列漏 group by | 补 `group by d`，或只查 `count(1)` |
 | `LogStoreNotExist` | profile 与 logstore 跨 project，或该环境无此层 | 换同环境已有层；**别换 profile 重试** |
+| `SignatureNotMatch` / `AccessKeyId is disabled` | 走了 `ak` 路径，或 AK 不可用 | 看 doctor 的 `auth`；需要网页登录时改回 `web`，别改关键词 |
+| 同一批查询（含 `*`）全部失败 | CLI / 认证 / 网络问题，不是 logstore 名错 | 先 `doctor`，再用 `*` 复核 |
 
 **连续 2 条以上 400 就停手**，按上表归类一次改对。
 
@@ -81,7 +85,8 @@ SLS API 返回的语法/服务错误。按报错文案归类，别一条条试�
 - 数据命令必须显式 `--profile` 或 `SLSB_PROFILE`；`defaultProfile` 不生效。
 - 凭据环境变量优先于配置文件；`SLSB_*` 优先于旧别名 `SLS_*`。
 - `.env` 自动加载且不覆盖已有环境变量。
-- **不要读取/打印** accessKeyId/accessKeySecret/securityToken 或 `.env` 内容；排查认证只看 `doctor` 的 checks 与 `profile list` 摘要。
+- `web` 模式看登录配置与 `SLSB_PASSWORD` / `SLSB_MFA_SECRET`；`ak` 模式看 AccessKey。
+- **不要读取/打印** accessKeyId/accessKeySecret/securityToken、密码、MFA 或 `.env` 内容；排查认证只看 `doctor` 的 checks 与 `profile list` 摘要。
 
 ## CLI 不可用
 
