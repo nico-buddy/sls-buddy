@@ -3,6 +3,7 @@ export type ErrorCode =
   | "CONNECTION"
   | "CONFIG"
   | "USAGE"
+  | "LOGIN"
   | "SLS"
   | "UNKNOWN";
 
@@ -36,6 +37,15 @@ export class ConnectionError extends Error {
   }
 }
 
+/** RAM web login failed (bad credentials, MFA needed, captcha, timeout...). */
+export class LoginError extends Error {
+  code = "login_failed";
+  constructor(message: string) {
+    super(message);
+    this.name = "LoginError";
+  }
+}
+
 export function describeError(err: unknown): string {
   if (err instanceof Error && err.message) return err.message;
   if (err && typeof err === "object") {
@@ -47,7 +57,7 @@ export function describeError(err: unknown): string {
 }
 
 export function exitCodeFor(err: unknown): number {
-  if (err instanceof ConfigError || err instanceof UsageError) return 2;
+  if (err instanceof ConfigError || err instanceof UsageError || err instanceof LoginError) return 2;
   if (err && typeof err === "object") {
     // The AliCloud SDK reports some failures with a numeric `code`, so guard
     // the type before calling string methods (a raw call throws a TypeError
@@ -66,6 +76,7 @@ export function exitCodeFor(err: unknown): number {
 export function errorCodeFor(err: unknown): ErrorCode {
   if (err instanceof ConfigError) return "CONFIG";
   if (err instanceof UsageError) return "USAGE";
+  if (err instanceof LoginError) return "LOGIN";
   if (err && typeof err === "object") {
     const code = (err as { code?: string }).code;
     if (code) {

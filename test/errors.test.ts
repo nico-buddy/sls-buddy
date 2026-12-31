@@ -1,4 +1,4 @@
-import { ConfigError, UsageError, describeError, errorCodeFor, exitCodeFor } from "../src/errors";
+import { ConfigError, LoginError, UsageError, describeError, errorCodeFor, exitCodeFor } from "../src/errors";
 
 describe("exitCodeFor", () => {
   it("returns 2 for config and usage errors", () => {
@@ -24,6 +24,11 @@ describe("exitCodeFor", () => {
   it("returns 1 for unknown errors", () => {
     expect(exitCodeFor(new Error("boom"))).toBe(1);
     expect(exitCodeFor("bare string")).toBe(1);
+  });
+
+  it("reports login failures separately from unknown errors", () => {
+    expect(exitCodeFor(new LoginError("login failed"))).toBe(2);
+    expect(errorCodeFor(new LoginError("login failed"))).toBe("LOGIN");
   });
 });
 

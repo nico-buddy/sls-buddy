@@ -3,7 +3,7 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import { writeAuditLog, type AuditEntry } from "./audit";
 import { loadLoginConfig, type LoginConfig } from "./auth/login-config";
-import { login, type LoginResult } from "./auth/login";
+import type { LoginResult } from "./auth/login";
 import { resolveAuthMode } from "./auth/mode";
 import type { PathOptions } from "./auth/paths";
 import { runConfigCommand } from "./commands/config";
@@ -31,6 +31,7 @@ import { renderSuccess } from "./output/format";
 import {
   createConsoleSlsClient,
   ensureConsoleSession,
+  loginExclusive,
 } from "./console-client";
 import { createSlsClient, type SlsClient } from "./sls-client";
 import { VERSION } from "./version";
@@ -139,7 +140,12 @@ export async function runCli(argv: string[], deps: CliDeps = {}): Promise<number
 
     if (command === "login") {
       const loginConfig = deps.loginConfig ?? loadLoginConfig({ ...pathOptions, requirePassword: true });
-      const result = (await (deps.loginFn ?? login)(loginConfig, pathOptions)) as LoginResult;
+      const result = (await loginExclusive({
+        ...pathOptions,
+        stderr,
+        loginConfig,
+        loginFn: deps.loginFn,
+      })) as LoginResult;
       const durationMs = Date.now() - started;
       if (format === "json") {
         stdout.write(
@@ -228,13 +234,16 @@ export async function runCli(argv: string[], deps: CliDeps = {}): Promise<number
       sls = deps.slsFactory(config);
     } else if (auth === "web") {
       try {
-        const session = await ensureConsoleSession({
+        const ensureOptions = {
           ...pathOptions,
           stderr,
           loginFn: deps.loginFn,
           loginConfig: deps.loginConfig,
-        });
-        sls = createConsoleSlsClient(session);
+        };
+        const session = await ensureConsoleSession(ensureOptions);
+        sls = createConsoleSlsClient(session, () =>
+          ensureConsoleSession({ ...ensureOptions, refreshToken: true })
+        );
       } catch (err) {
         if (command !== "doctor") throw err;
         sessionError = err;

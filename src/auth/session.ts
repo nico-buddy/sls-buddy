@@ -18,6 +18,9 @@ export interface Cookie {
 export interface StoredSession {
   savedAt?: string;
   cookies: Cookie[];
+  /** Cached console CSRF token; avoids re-fetching the console HTML on every command. */
+  secToken?: string;
+  secTokenAt?: string;
 }
 
 export interface ConsoleSession {
@@ -34,6 +37,35 @@ export function saveSession(cookies: Cookie[], options: PathOptions = {}): strin
     "utf8"
   );
   return file;
+}
+
+/** Persist the SEC_TOKEN scraped from the console page next to the cookies. */
+export function saveSecToken(secToken: string, options: PathOptions = {}): void {
+  if (!secToken) return;
+  const file = sessionPath(options);
+  let payload: StoredSession;
+  try {
+    payload = JSON.parse(fs.readFileSync(file, "utf8")) as StoredSession;
+  } catch {
+    return;
+  }
+  if (!payload || !Array.isArray(payload.cookies) || payload.cookies.length === 0) return;
+  const next: StoredSession = {
+    ...payload,
+    secToken,
+    secTokenAt: new Date().toISOString(),
+  };
+  const tmp = `${file}.${process.pid}.tmp`;
+  try {
+    fs.writeFileSync(tmp, JSON.stringify(next, null, 2), "utf8");
+    fs.renameSync(tmp, file);
+  } catch {
+    try {
+      fs.unlinkSync(tmp);
+    } catch {
+      // best effort
+    }
+  }
 }
 
 export function loadSession(options: PathOptions = {}): StoredSession | null {
